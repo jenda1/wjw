@@ -91,6 +91,14 @@ def get_user_mailing_lists(profile: Profile) -> list[str]:
             local_parts.append(local_part)
         local_parts.append(class_collective.mailing_list_by_year)
 
+    circle_local_parts = Circle.objects.filter(
+        Q(circlemembership__valid_until__isnull=True) | Q(circlemembership__valid_until__gte=today),
+        circlemembership__profile=profile,
+    ).exclude(mailing_list__isnull=True).exclude(mailing_list='').distinct().order_by('name').values_list(
+        'mailing_list', flat=True,
+    )
+    local_parts.extend(local_part for local_part in circle_local_parts if local_part)
+
     return [f"{local_part}@{domain}" for local_part in local_parts]
 
 
@@ -684,6 +692,7 @@ def show_circle(request: HttpRequest, pk: int):
 
     return render(request, 'main/show_circle.html', {
         'circle': circle,
+        'circle_email': f"{circle.mailing_list}@{Site.objects.get_current().domain}" if circle.mailing_list else None,
         'memberships': memberships,
         'pages': visible_pages,
     })

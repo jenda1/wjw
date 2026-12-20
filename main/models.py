@@ -306,9 +306,29 @@ class ClassRepresentative(models.Model):
         )
 
 
+circle_mailing_list_validator = RegexValidator(
+    regex=r'^kruh(\.[a-z0-9]+)+$',
+    message='Adresa musí mít tvar "kruh.jmeno.kruhu" - jen malá písmena bez diakritiky, číslice a tečky.',
+)
+
+
 @final
 class Circle(models.Model):
     name = models.CharField(max_length=100, verbose_name="Jméno")
+
+    # Lokální část adresy mailing listu kruhu (exim router circle_mailinglist, viz INSTALL.md).
+    # Prázdná (NULL) = kruh mailing list nemá. NULL místo '' kvůli unique - prázdných
+    # kruhů může být víc (viz save()).
+    mailing_list = models.CharField(
+        max_length=100,
+        unique=True,
+        null=True,
+        blank=True,
+        validators=[circle_mailing_list_validator],
+        verbose_name="Mailing list",
+        help_text='Lokální část adresy, např. "kruh.pravidel.hospodareni" (bez diakritiky). '
+                  'Psát do něj může kdokoliv. Prázdné = kruh nemá mailing list.',
+    )
 
     tags = TaggableManager(
         blank=True,
@@ -334,6 +354,12 @@ class Circle(models.Model):
     @override
     def __str__(self):
         return self.name
+
+    @override
+    def save(self, *args, **kwargs):
+        if not self.mailing_list:
+            self.mailing_list = None
+        super().save(*args, **kwargs)
 
     @property
     def pages(self):

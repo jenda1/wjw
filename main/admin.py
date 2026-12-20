@@ -170,8 +170,8 @@ class ClassCollectiveAdmin(SimpleHistoryAdmin):
 @final
 @admin.register(Circle)
 class CircleAdmin(SimpleHistoryAdmin):
-    list_display = ("name", "tags_list", "member_count", "page_count")
-    search_fields = ("name", "tags__name")
+    list_display = ("name", "mailing_list", "tags_list", "member_count", "page_count")
+    search_fields = ("name", "mailing_list", "tags__name")
     ordering = ("name",)
     inlines = [CircleMembershipInlineForCircle]
 

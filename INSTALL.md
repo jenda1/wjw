@@ -22,6 +22,7 @@ GRANT SELECT ON main_mailinglist_admins TO "Debian-exim";
 GRANT SELECT ON main_mailinglist_pokladnici TO "Debian-exim";
 GRANT SELECT ON main_mailinglist_info TO "Debian-exim";
 GRANT SELECT ON main_mailinglist_ucetni TO "Debian-exim";
+GRANT SELECT ON main_mailinglist_circle TO "Debian-exim";
 GRANT SELECT ON main_otherlistmembers TO "Debian-exim";
 
 ```
@@ -40,9 +41,9 @@ pgsql_servers = (/var/run/postgresql/.s.PGSQL.5432)/wjw/Debian-exim/
 # e-mail ručně přidaný adminem do main.OtherListMembers pro právě tento alias
 # (main_otherlistmembers, viz main/models.py) - typicky externí (nečlenský)
 # dodavatel/kontakt, kterému admin povolil psát jen na konkrétní alias.
-# info@ (předseda, místopředseda, hospodář/ka) a ucetni@ (hospodář/ka) tu
-# záměrně NEJSOU v local_parts - jsou to veřejné kontakty, smí na ně psát
-# i nečlenové.
+# info@ (předseda, místopředseda, hospodář/ka), ucetni@ (hospodář/ka) a
+# kruhy kruh.<jmeno.kruhu>@ tu záměrně NEJSOU v local_parts deny - jsou to
+# veřejné kontakty, smí na ně psát i nečlenové.
 
 deny
   message = Na tuto adresu mohou psát jen členové spolku.\n\
@@ -62,7 +63,7 @@ zkontrolujte si to na https://spolek.waldorfjinonice.cz případně napište na 
 defer
   message = Na tento mailing list jde z vaší adresy příliš mnoho zpráv, zkuste to prosím později.
   log_message = mailinglist: ratelimit prekrocen pro $sender_address na $local_part@$domain
-  local_parts = vr : admins : pokladnici : info : ucetni : \N^\d+[a-z]*$\N
+  local_parts = vr : admins : pokladnici : info : ucetni : \N^\d+[a-z]*$\N : \N^kruh(\.[a-z0-9]+)+$\N
   domains = SPOLEK_LIST_DOMAIN
   ratelimit = 5 / 1h / strict / ${sender_address}:${local_part}
 ```
@@ -126,6 +127,22 @@ ucetni_mailinglist:
   # main_mailinglist_ucetni view (main/migrations/0024) = jen SecretaryOfTheTreasury,
   # na rozdíl od pokladnici@ bez třídních pokladníků.
   data = ${lookup pgsql{SELECT email FROM main_mailinglist_ucetni UNION SELECT email FROM main_otherlistmembers WHERE mailing_list = 'ucetni'}}
+  errors_to = postmaster@$domain
+  headers_remove = Sender:From:Reply-To
+  headers_add = "Reply-To: ${address:$h_from:}\nFrom: ${address:$h_from:} (via $local_part mailing listu) <$local_part@$domain>"
+
+circle_mailinglist:
+  driver = redirect
+  domains = SPOLEK_LIST_DOMAIN
+  # kruh.pravidel.hospodareni -> main_circle.mailing_list (main/migrations/0027).
+  # Psát smí kdokoliv (viz ACL výše). Nedohledaný kruh -> fail (neexistující adresa).
+  local_parts = \N^kruh(\.[a-z0-9]+)+$\N
+  allow_fail
+  skip_syntax_errors
+  data = ${lookup pgsql{\
+      SELECT email FROM main_mailinglist_circle \
+      WHERE mailing_list = '${quote_pgsql:$local_part}'\
+    }{$value}{:fail: neznamy kruh}}
   errors_to = postmaster@$domain
   headers_remove = Sender:From:Reply-To
   headers_add = "Reply-To: ${address:$h_from:}\nFrom: ${address:$h_from:} (via $local_part mailing listu) <$local_part@$domain>"
